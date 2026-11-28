@@ -1,0 +1,164 @@
+﻿
+> cch-yjq-sfs-2d@5.0.0 test
+> node --test tests/aerodynamics.test.cjs tests/parachute.test.cjs tests/surface2d.test.cjs tests/orbital-physics.test.cjs tests/physics-mode.test.cjs
+
+TAP version 13
+# Subtest: deployed solar wings add atmospheric side drag and fairings shield their panels
+ok 1 - deployed solar wings add atmospheric side drag and fairings shield their panels
+  ---
+  duration_ms: 13.4302
+  ...
+# Subtest: axial area scales with diameter squared and a wider rocket needs more drag force
+ok 2 - axial area scales with diameter squared and a wider rocket needs more drag force
+  ---
+  duration_ms: 0.4164
+  ...
+# Subtest: fairing shields the payload and attached interstage shields the vacuum nozzle
+ok 3 - fairing shields the payload and attached interstage shields the vacuum nozzle
+  ---
+  duration_ms: 1.4605
+  ...
+# Subtest: transonic wave drag rises near Mach one and remains finite in supersonic flight
+ok 4 - transonic wave drag rises near Mach one and remains finite in supersonic flight
+  ---
+  duration_ms: 0.922
+  ...
+# Subtest: Falcon legs and grid fins stay folded on ascent and deploy only for first stage recovery
+ok 5 - Falcon legs and grid fins stay folded on ascent and deploy only for first stage recovery
+  ---
+  duration_ms: 3.9306
+  ...
+# Subtest: streamlined tips and tapered shoulders reduce axial drag
+ok 6 - streamlined tips and tapered shoulders reduce axial drag
+  ---
+  duration_ms: 1.1185
+  ...
+# Subtest: side area sums actual widths and changes after staging
+ok 7 - side area sums actual widths and changes after staging
+  ---
+  duration_ms: 5.3137
+  ...
+# Subtest: an engine skirt reduces installation drag at equal density, speed and attitude
+ok 8 - an engine skirt reduces installation drag at equal density, speed and attitude
+  ---
+  duration_ms: 1.0232
+  ...
+# Subtest: payload fairings cannot substitute for an engine skirt; staging removes its contribution
+ok 9 - payload fairings cannot substitute for an engine skirt; staging removes its contribution
+  ---
+  duration_ms: 0.534
+  ...
+# Subtest: mixed engine installations retain the exposed engine contribution and zero atmosphere has zero drag
+ok 10 - mixed engine installations retain the exposed engine contribution and zero atmosphere has zero drag
+  ---
+  duration_ms: 0.6703
+  ...
+# Subtest: circular orbit returns to its starting state with constant radius after a full period
+ok 11 - circular orbit returns to its starting state with constant radius after a full period
+  ---
+  duration_ms: 238.1812
+  ...
+# Subtest: elliptical ballistic coast conserves energy angular momentum and eccentricity across steps
+ok 12 - elliptical ballistic coast conserves energy angular momentum and eccentricity across steps
+  ---
+  duration_ms: 290.4858
+  ...
+# Subtest: rising unpowered craft trades kinetic energy for altitude rather than gaining orbital energy
+ok 13 - rising unpowered craft trades kinetic energy for altitude rather than gaining orbital energy
+  ---
+  duration_ms: 9.2557
+  ...
+# Subtest: zero lateral speed falls radially; a commanded tangential force changes angular momentum
+ok 14 - zero lateral speed falls radially; a commanded tangential force changes angular momentum
+  ---
+  duration_ms: 3.9397
+  ...
+# Subtest: fully inflated drag follows 1/2 rho v² Cd A
+ok 15 - fully inflated drag follows 1/2 rho v² Cd A
+  ---
+  duration_ms: 15.2281
+  ...
+# Subtest: vacuum supplies no force, inflation, or speed tearing
+ok 16 - vacuum supplies no force, inflation, or speed tearing
+  ---
+  duration_ms: 0.4338
+  ...
+# Subtest: tear boundary is strictly greater than 100 m/s in air
+ok 17 - tear boundary is strictly greater than 100 m/s in air
+  ---
+  duration_ms: 0.4928
+  ...
+# Subtest: drogue precedes gradual main inflation, with no instantaneous full area
+ok 18 - drogue precedes gradual main inflation, with no instantaneous full area
+  ---
+  duration_ms: 0.4665
+  ...
+# Subtest: mass-dependent terminal speed balances weight
+ok 19 - mass-dependent terminal speed balances weight
+  ---
+  duration_ms: 8.7154
+  ...
+# Subtest: stowed, absent and torn chutes produce no drag
+ok 20 - stowed, absent and torn chutes produce no drag
+  ---
+  duration_ms: 0.5377
+  ...
+# Subtest: real-scale canopy has finite area and supports a 2.8t capsule below 8 m/s
+ok 21 - real-scale canopy has finite area and supports a 2.8t capsule below 8 m/s
+  ---
+  duration_ms: 1.7996
+  ...
+# Subtest: separate mode selected before initialization; legacy defaults simple
+ok 22 - separate mode selected before initialization; legacy defaults simple
+  ---
+  duration_ms: 2.9953
+  ...
+# Subtest: real Earth surface acceleration and 200km circular orbit are SI
+ok 23 - real Earth surface acceleration and 200km circular orbit are SI
+  ---
+  duration_ms: 9.052
+  ...
+# Subtest: standard atmosphere matches reference sea level, tropopause and stratosphere
+ok 24 - standard atmosphere matches reference sea level, tropopause and stratosphere
+  ---
+  duration_ms: 1.3636
+  ...
+# Subtest: simple mode preserves original small-scale atmosphere
+ok 25 - simple mode preserves original small-scale atmosphere
+  ---
+  duration_ms: 1.4283
+  ...
+# Subtest: real Falcon thrust/fuel produce plausible lift-off TWR, no free energy
+ok 26 - real Falcon thrust/fuel produce plausible lift-off TWR, no free energy
+  ---
+  duration_ms: 168.7846
+  ...
+# Subtest: finite heat shield load; heat flux scales with velocity cubed
+ok 27 - finite heat shield load; heat flux scales with velocity cubed
+  ---
+  duration_ms: 1.3684
+  ...
+# Subtest: named recovery sites match their terrain and are level with the collision surface
+ok 28 - named recovery sites match their terrain and are level with the collision surface
+  ---
+  duration_ms: 7.8682
+  ...
+# Subtest: terrain wraps deterministically and elevations are finite and bounded
+ok 29 - terrain wraps deterministically and elevations are finite and bounded
+  ---
+  duration_ms: 38.4183
+  ...
+# Subtest: water stays at sea level and airless bodies keep the existing datum
+ok 30 - water stays at sea level and airless bodies keep the existing datum
+  ---
+  duration_ms: 0.3489
+  ...
+1..30
+# tests 30
+# suites 0
+# pass 30
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 992.7106

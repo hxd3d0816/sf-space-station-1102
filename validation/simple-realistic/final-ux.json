@@ -1,0 +1,32 @@
+{
+  "mode": "realistic",
+  "build": "2D-20261128.2",
+  "checks": [
+    {
+      "name": "real navigation keeps targets and hides easy assistance",
+      "ok": true
+    },
+    {
+      "name": "manual recovery guidance visible; no dead assist button",
+      "ok": true
+    },
+    {
+      "name": "cross-mode blueprint geometry connects and matches scaled originals",
+      "ok": true
+    },
+    {
+      "name": "real Falcon allowed by clearly scaled mission mass budget",
+      "ok": true,
+      "data": "质量≤1000t（真实尺度预算） · 零件≤10个"
+    },
+    {
+      "name": "real mode ignores infinite fuel preference",
+      "ok": true
+    },
+    {
+      "name": "cutoff immediately clears obsolete engine display",
+      "ok": true
+    }
+  ],
+  "ok": true
+}

@@ -1,0 +1,18 @@
+{
+  "name": "cch-yjq-sfs-2d",
+  "version": "2.0.20261128",
+  "private": true,
+  "description": "SF空间站1102：开源二维火箭沙盒，简单与真实模式",
+  "license": "MIT",
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "start": "node serve.js",
+    "check": "node scripts/check-2d.cjs",
+    "test": "node --test tests/aerodynamics.test.cjs tests/parachute.test.cjs tests/surface2d.test.cjs tests/orbital-physics.test.cjs tests/physics-mode.test.cjs",
+    "package:mobile": "node scripts/package-mobile.cjs",
+    "build:site": "node scripts/build-site.cjs",
+    "check:site": "node scripts/check-site.cjs"
+  }
+}

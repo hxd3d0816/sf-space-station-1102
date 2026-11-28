@@ -1,0 +1,31 @@
+{
+  "mode": "simple",
+  "slots": 3,
+  "checks": [
+    {
+      "key": "ship",
+      "ok": true
+    },
+    {
+      "key": "flight",
+      "ok": true
+    },
+    {
+      "key": "universe",
+      "ok": true
+    },
+    {
+      "key": "progress",
+      "ok": true
+    },
+    {
+      "key": "blueprints",
+      "ok": true
+    },
+    {
+      "key": "achievements",
+      "ok": true
+    }
+  ],
+  "ok": true
+}

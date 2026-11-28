@@ -1,0 +1,54 @@
+PASS game loaded (F/BODIES/physics exist)
+PASS startFlight ok (running, mode flight)
+PASS on pad, landed
+PASS ascent 30s: numbers finite
+PASS ascent 30s: rocket actually flying  [alt=4317m v=316m/s heat=0]
+PASS orbit 10s: radius stable (symplectic ok)  [drift=0.008%]
+PASS render(): world-transform translation now screen-scale (jitter fix)  [maxTrans=246.47516012191772 (was ~1e9)]
+PASS doStage: vessel count +1
+PASS doStage: separated stage kept as switchable vessel named 猎鹰一级  [猎鹰一级]
+PASS doStage: stage kept its remaining fuel  [tkF9 fuel=4264]
+PASS doStage: active stack now shorter
+PASS switchVessel: now flying the booster
+PASS reentry 10s: numbers finite
+PASS reentry 10s: grid fins tumbled less (|om| < 2)  [om=0.00 alt=6752 v=250]
+PASS nearestVessel ignores stage vessels
+PASS asteroid: first launch spawned ast1 (near-earth)  [小行星·萤火]
+PASS asteroid: soi/GM/R sane + lumpy potato shape registered
+PASS asteroid: orbit outside earth SOI (no domain overlap)  [a=1.13 AU]
+PASS asteroid: analytic orbit moves (1h displacement > 100km)
+PASS asteroid: persisted in save (UNI.asts round-trip)
+PASS asteroid: spawn cap of 3 respected
+PASS asteroid: ship inside its SOI → primary flips to ast1, physics finite  [primary=ast1]
+PASS asteroid: can land on it (booster gently touches down)  [landed=true primary=ast1]
+PASS warp 50x on-rails 1000s: still in orbit, finite  [alt=249999]
+PASS asteroid: mid-flight registration invalidates same-time allStates cache (launch crash fix)
+PASS launch pad: tower height recorded from rocket at launch  [towerH=34.69199999999999]
+PASS launch pad: umbilical arms attached before launch (armSwing=0)
+PASS launch pad: render+HUD on pad ×300 throws nothing
+PASS ignition: lifts off at full throttle
+PASS ignition: flash flag + buoyant trench steam + liftoff dust spawned  [{"ig":1,"steam":true,"dust":true,"finite":true}]
+PASS liftoff: umbilical arms fully swung away (~1.2 s)  [swing=1]
+PASS cutoff: igFlash reset (re-ignition can flash again)
+PASS transonic: vapor-cone render + HUD throws nothing
+PASS HUD: mach/dyn-pressure readout live  [1.05 Ma · 15 kPa]
+PASS staging: separation jet-ring + bolt flash particles spawned  [particles 426→443]
+PASS staging: camera thump applied
+PASS Canvas planet: sphereView renderer exists
+PASS Canvas planet: lit hemisphere brighter than night side (Lambert)  [L=375 D=13]
+PASS Canvas planet: sun emissive with limb darkening  [center=646 edge=384]
+PASS Canvas planet: cache reuses rendered sphere
+PASS Canvas planet: map view + flight render with spheres throws nothing
+PASS visibility: zoomed-out marker ring + refocus button work
+PASS robustness: corrupt-save vessel quarantined, own ship still visible
+PASS robustness: fallback silhouette drawn when own parts corrupt
+PASS mission m7: launch accepted with Falcon 9 preset (cons ok)  [mission=m7]
+PASS mission m7: staging recorded in flight events + stage vessel spawned
+PASS mission m7: switched to the separated first stage
+PASS mission m7: booster landed on earth → mission complete + achievement unlocked  [{"land":true,"body":"earth","dead":false,"ms":true,"ach":true}]
+PASS sat5: Saturn V preset registered  [土星五号]
+PASS sat5: lifts off (TWR>1.15), engines live, staged Δv sane  [twr=1.35 dv=7391 m/s]
+PASS sat5: ascends at full throttle (8 s, slow heavy lifter)  [alt=92m]
+PASS map: launch-center marker + small-body day/night overlay render throws nothing
+PASS no runtime errors during whole run
+##RESULT## ALL PASS

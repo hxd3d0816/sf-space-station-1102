@@ -1,0 +1,36 @@
+{
+  "build": "2D-20261128.2",
+  "parts": {
+    "simple": {
+      "rounds": 10,
+      "parts": 52,
+      "passed": 520
+    },
+    "real": {
+      "rounds": 10,
+      "parts": 52,
+      "passed": 520
+    }
+  },
+  "flights": {
+    "simple": {
+      "complete": 10,
+      "passed": 10
+    },
+    "real": {
+      "complete": 10,
+      "passed": 10
+    }
+  },
+  "other": {
+    "real-roundtrip.json": "PASS",
+    "simple-roundtrip.json": "PASS",
+    "final-roundtrip.json": "PASS",
+    "final-ux.json": "PASS",
+    "bundle-browser.json": "PASS",
+    "phone-ui.json": "PASS",
+    "unitTests": "30/30",
+    "originalBrowserRegression": "53/53",
+    "zip": "all file hashes equal disk"
+  }
+}

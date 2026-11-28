@@ -1,0 +1,20 @@
+<!doctype html>
+<html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>原任务十轮回归</title>
+<style>body{background:#102333;color:#deefec;font:14px/1.7 system-ui;margin:24px}button{padding:12px}iframe{width:min(100%,900px);height:600px;border:1px solid #476778}pre{white-space:pre-wrap}</style>
+<h1>原 7 个任务 × 10 轮</h1>
+<p>包含地球发射往返、入轨保持与离轨、月面下降、火星捕获、金星/木星探测、一级回收。跨星际任务使用记录在结果中的抵达阶段初始条件，未覆盖完整跨星际转移。运行时恢复原浏览器存档，请勿同时在同一来源游玩。</p>
+<button id="run" disabled>等待游戏加载</button><pre id="result"></pre>
+<iframe id="game" src="../sfs_手机版_空间站互导完成_1102.html"></iframe>
+<script>
+const frame=document.getElementById('game'),button=document.getElementById('run'),output=document.getElementById('result');
+frame.onload=()=>{button.disabled=false;button.textContent='开始 10 轮';};
+button.onclick=async()=>{
+ button.disabled=true;
+ try{
+  const code=await(await fetch('mission-campaign.js')).text();frame.contentWindow.eval(code);
+  const timer=setInterval(()=>{const r=frame.contentWindow.MISSION_CAMPAIGN_RESULT;output.textContent=r?'已完成 '+r.completed+'/70':'准备中';},500);
+  try{const result=await frame.contentWindow.MissionCampaign.run(10);output.textContent=JSON.stringify(result,null,2);document.title='任务回归：'+result.failures+' 失败';}finally{clearInterval(timer);}
+ }catch(error){output.textContent=error.stack;}finally{button.disabled=false;button.textContent='重新运行';}
+};
+</script></html>

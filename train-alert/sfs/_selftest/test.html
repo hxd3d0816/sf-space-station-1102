@@ -1,0 +1,278 @@
+<!DOCTYPE html>
+<html>
+<head><meta charset="UTF-8"><title>sfs selftest</title></head>
+<body>
+<h3 style="font-family:monospace">sfs 自测运行中…</h3>
+<pre id="log" style="font-family:monospace;font-size:12px;white-space:pre-wrap"></pre>
+<script>
+/* ============================================================
+   sfs 冒烟自测:把游戏装进 iframe(同源),直接驱动它的内部函数跑完
+   起飞 → 入轨(检查渲染变换/轨道稳定) → 分级(新:一级变可操控飞船)
+   → 切换到一级再入大气(新:栅格舵/迎角阻力) → 时间加速(解析轨道)
+   全程捕获异常,结果用 ##TEST## 前缀打到控制台。
+   ============================================================ */
+const T = (msg) => { const l = document.getElementById('log'); l.textContent += msg + '\n'; console.log('##TEST## ' + msg); };
+let FAILS = 0, ERRS = [];
+const A = (name, cond, extra) => { T((cond ? 'PASS ' : 'FAIL ') + name + (extra ? '  [' + extra + ']' : '')); if (!cond) FAILS++; };
+// Test against a clean game state and restore every existing browser save afterwards.
+const saveSnapshot = Object.fromEntries(Object.keys(localStorage).map(k => [k, localStorage.getItem(k)]));
+for (const k of Object.keys(localStorage)) if (/^(sfs|ss_)/.test(k)) localStorage.removeItem(k);
+window.onerror = (m) => { ERRS.push(m); T('PARENT-ERR ' + m); };
+
+const fr = document.createElement('iframe');
+fr.src = '../sfs_手机版_空间站互导完成_1102.html';
+fr.onload = () => setTimeout(run, 300);
+document.body.appendChild(fr);
+
+const sleep = (ms) => new Promise(r => setTimeout(r, ms));
+let w;                                  // 游戏的 window
+const E = (code) => w.eval(code);       // 在游戏全局作用域里执行(可拿到 const/let 全局)
+
+async function run() {
+  try {
+    w = fr.contentWindow;
+    w.onerror = (m) => { ERRS.push(m); T('GAME-ERR ' + m); };
+    await sleep(200);
+
+    /* ---- 0. 静态结构 ---- */
+    A('game loaded (F/BODIES/physics exist)', E('typeof F==="object" && typeof physics==="function" && typeof BODIES==="object"'));
+
+    /* ---- 1. 装猎鹰9号 → 起飞 ---- */
+    E(`GAME.mode='sandbox';ship.parts=PRESETS.f9.parts.map(t=>({t:t}));ship.boosters=0;`);
+    E(`startFlight()`);
+    A('startFlight ok (running, mode flight)', E('MODE==="flight" && F.running===true'));
+    A('on pad, landed', E('F.landed===true'));
+    E('F.running=false;');              // 暂停游戏自己的帧循环,改由测试手动步进
+    E('F.throttle=1;F.sas=true;');
+    let t0 = E('F.time');
+    for (let i = 0; i < 900; i++) E('simStep(1/30)');   // 30 s 全推力上升
+    const up = E('JSON.stringify({alt:Math.hypot(F.pos.x-bodyStateAt("earth",F.time).x,F.pos.y-bodyStateAt("earth",F.time).y)-BODIES.earth.R,v:Math.hypot(F.vel.x-bodyStateAt("earth",F.time).vx,F.vel.y-bodyStateAt("earth",F.time).vy),fin:isFinite(F.pos.x)&&isFinite(F.pos.y)&&isFinite(F.vel.x),dead:F.dead,land:F.landed,heat:F.heat})');
+    const u = JSON.parse(up);
+    A('ascent 30s: numbers finite', u.fin);
+    A('ascent 30s: rocket actually flying', !u.dead && !u.land && u.alt > 500, 'alt=' + (u.alt | 0) + 'm v=' + (u.v | 0) + 'm/s heat=' + (u.heat | 0));
+
+    /* ---- 2. 直接入轨(轨道段:数值积分 + 新浮动原点渲染) ---- */
+    E(`
+      F.landed=false;F.primaryId='earth';
+      (function(){const bs=bodyStateAt('earth',F.time),R=BODIES.earth.R,r=R+200000,v=Math.sqrt(BODIES.earth.GM/r);
+        F.pos={x:bs.x+r,y:bs.y};F.vel={x:bs.vx,y:bs.vy+v};F.om=0;F.th=0;F.heat=0;})();
+    `);
+    const r0 = E('Math.hypot(F.pos.x-bodyStateAt("earth",F.time).x,F.pos.y-bodyStateAt("earth",F.time).y)');
+    for (let i = 0; i < 600; i++) E('simStep(1/60)');   // 10 s 轨道
+    const r1 = E('Math.hypot(F.pos.x-bodyStateAt("earth",F.time).x,F.pos.y-bodyStateAt("earth",F.time).y)');
+    A('orbit 10s: radius stable (symplectic ok)', Math.abs(r1 - r0) / r0 < 0.02, 'drift=' + ((r1 - r0) / r0 * 100).toFixed(3) + '%');
+
+    /* 渲染:监听 setTransform 的平移分量(修复前 ~1e9,修复后应为屏幕量级) */
+    E('(function(){const o=ctx.setTransform.bind(ctx);let mx=0;ctx.setTransform=function(a,b,c,d,e,f2){mx=Math.max(mx,Math.abs(e),Math.abs(f2));return o(a,b,c,d,e,f2);};window.__dT=()=>mx;})()');
+    const m0 = E('window.__dT()');
+    E('F.mapView=false;render()');
+    const m1 = E('window.__dT()');
+    A('render(): world-transform translation now screen-scale (jitter fix)', (m1 - m0) < 1e6, 'maxTrans=' + (m1 - m0) + ' (was ~1e9)');
+
+    /* ---- 3. 分级:一级要变成可操控飞船 ---- */
+    const before = E('UNI.vessels.length');
+    E('doStage()');
+    const st = JSON.parse(E('JSON.stringify({n:UNI.vessels.length,before:before,stages:stageCount(),v:UNI.vessels.map(v=>({name:v.name,stage:!!v.stage,parts:v.parts.map(p=>p.t),fuel:(v.parts.find(p=>p.t==="tkF9")||{}).fuel}))})'.replace('before:before', 'before:' + before)));
+    A('doStage: vessel count +1', st.n === before + 1);
+    const sv = st.v.filter(v => v.stage)[0];
+    A('doStage: separated stage kept as switchable vessel named 猎鹰一级', !!sv && sv.name === '猎鹰一级', sv ? sv.name : 'none');
+    A('doStage: stage kept its remaining fuel', !!sv && typeof sv.fuel === 'number' && sv.fuel > 0, sv ? 'tkF9 fuel=' + (sv.fuel | 0) : '');
+    A('doStage: active stack now shorter', st.stages >= 1);
+
+    /* ---- 4. 切换到猎鹰一级,再入大气(栅格舵 + 迎角阻力新代码路径) ---- */
+    const idx = E('UNI.vessels.findIndex(v=>v.stage)');
+    E('switchVessel(' + idx + ')');
+    A('switchVessel: now flying the booster', E('F.name') === '猎鹰一级' && E('F.parts.some(p=>p.t==="tkF9")') === true);
+    E(`
+      (function(){const bs=bodyStateAt('earth',F.time),R=BODIES.earth.R;
+        F.landed=false;F.primaryId='earth';F.om=2.5;       // 故意带初始翻滚,让栅格舵去稳
+        F.pos={x:bs.x+R+6000,y:bs.y};F.vel={x:bs.vx+120,y:bs.vy-300};F.th=1.1;F.heat=0;F.throttle=0;})();
+    `);
+    for (let i = 0; i < 300; i++) E('simStep(1/30)');    // 10 s 再入:稠密大气里翻滚→阻力→栅格舵扶正
+    const re = JSON.parse(E('JSON.stringify({fin:isFinite(F.pos.x)&&isFinite(F.pos.y)&&isFinite(F.vel.x)&&isFinite(F.om),om:F.om,dead:F.dead,land:F.landed,alt:Math.hypot(F.pos.x-bodyStateAt("earth",F.time).x,F.pos.y-bodyStateAt("earth",F.time).y)-BODIES.earth.R,v:Math.hypot(F.vel.x-bodyStateAt("earth",F.time).vx,F.vel.y-bodyStateAt("earth",F.time).vy),heat:F.heat})'));
+    A('reentry 10s: numbers finite', re.fin);
+    A('reentry 10s: grid fins tumbled less (|om| < 2)', Math.abs(re.om) < 2, 'om=' + re.om.toFixed(2) + ' alt=' + (re.alt | 0) + ' v=' + (re.v | 0) + (re.dead ? ' CRASHED' : re.land ? ' LANDED' : ''));
+
+    /* ---- 5. 对接引导不受分离级干扰 ---- */
+    A('nearestVessel ignores stage vessels', E('(function(){const nv=nearestVessel();return !nv||!nv.v.stage;})()') === true);
+
+    /* ---- 5.5 随机小行星(首飞必出近地型) ---- */
+    const ast = JSON.parse(E('JSON.stringify({has:!!BODIES.ast1,b:BODIES.ast1||{},inSun:(KIDS.sun||[]).indexOf("ast1")>=0})'));
+    A('asteroid: first launch spawned ast1 (near-earth)', ast.has && ast.b.parent === 'sun' && ast.inSun, ast.b.name || '');
+    A('asteroid: soi/GM/R sane + lumpy potato shape registered', ast.has && ast.b.soi > 1e4 && ast.b.GM > 1e5 && ast.b.R > 300 && !!E('LUMPY.ast1'));
+    const eA = E('BODIES.earth.a'), eSoi = E('BODIES.earth.soi');
+    A('asteroid: orbit outside earth SOI (no domain overlap)', ast.has && Math.abs(ast.b.a - eA) > eSoi, 'a=' + (ast.b.a / 1e8).toFixed(2) + ' AU');
+    const mvA = E('(function(){const a=bodyStateAt("ast1",F.time),b=bodyStateAt("ast1",F.time+3600);return isFinite(a.x)&&isFinite(b.x)&&Math.hypot(b.x-a.x,b.y-a.y)>1e5;})()');
+    A('asteroid: analytic orbit moves (1h displacement > 100km)', mvA === true);
+    A('asteroid: persisted in save (UNI.asts round-trip)', E('(function(){saveUni();try{return JSON.parse(localStorage.getItem("sfsUni")).asts.length>=1;}catch(e){return false;}})()') === true);
+    A('asteroid: spawn cap of 3 respected', E('(function(){UNI.asts=[{id:"x1"},{id:"x2"},{id:"x3"}];UNI.nextAst=9;maybeSpawnAsteroid();const n=UNI.asts.length;UNI.asts=UNI.asts.filter(function(d){return /^ast/.test(d.id||"");});return n===3&&!!BODIES.ast1;})()') === true);
+    /* 飞到小行星引力圈里:primaryAt 认它、引力生效、数字有限 */
+    E('(function(){const s=bodyStateAt("ast1",F.time),B=BODIES.ast1;F.dead=false;F.landed=false;F.throttle=0;F.om=0;F.heat=0;F.primaryId="ast1";F.pos={x:s.x+B.R+300,y:s.y};F.vel={x:s.vx,y:s.vy};})()');
+    for (let i = 0; i < 200; i++) E('simStep(1/30)');
+    const inAst = JSON.parse(E('JSON.stringify({p:primaryAt(F.pos.x,F.pos.y,F.time),fin:isFinite(F.pos.x)&&isFinite(F.pos.y)&&isFinite(F.vel.x)&&isFinite(F.vel.y)})'));
+    A('asteroid: ship inside its SOI → primary flips to ast1, physics finite', inAst.p === 'ast1' && inAst.fin, 'primary=' + inAst.p);
+    /* 落到小行星表面:从 40 m 松手,微重力下慢慢坐下 */
+    E('(function(){const s=bodyStateAt("ast1",F.time),B=BODIES.ast1;F.landed=false;F.th=0;F.om=0;F.vel={x:s.vx,y:s.vy};F.pos={x:s.x,y:s.y+B.R+stackH(F.parts)/2+40};})()');
+    for (let i = 0; i < 1200; i++) E('simStep(1/30)');
+    const lnd = JSON.parse(E('JSON.stringify({land:F.landed,p:F.primaryId,fin:isFinite(F.pos.x)})'));
+    A('asteroid: can land on it (booster gently touches down)', lnd.land === true && lnd.p === 'ast1' && lnd.fin, 'landed=' + lnd.land + ' primary=' + lnd.p);
+
+    /* ---- 6. 时间加速(onRails 解析轨道) ---- */
+    E(`
+      (function(){const bs=bodyStateAt('earth',F.time),R=BODIES.earth.R,r=R+250000,v=Math.sqrt(BODIES.earth.GM/r);
+        F.dead=false;F.landed=false;F.primaryId='earth';F.om=0;F.throttle=0;F.heat=0;
+        F.pos={x:bs.x+r,y:bs.y};F.vel={x:bs.vx,y:bs.vy+v};})();
+      F.warp=50;F.running=true;
+    `);
+    for (let i = 0; i < 600; i++) E('simStep(1/30)');    // 1000 s @50×
+    const rw = JSON.parse(E('JSON.stringify({fin:isFinite(F.pos.x)&&isFinite(F.vel.y),alt:Math.hypot(F.pos.x-bodyStateAt("earth",F.time).x,F.pos.y-bodyStateAt("earth",F.time).y)-BODIES.earth.R})'));
+    A('warp 50x on-rails 1000s: still in orbit, finite', rw.fin && rw.alt > 150000 && rw.alt < 400000, 'alt=' + (rw.alt | 0));
+
+    /* ---- 7. 发射台重做 + 点火蒸汽 + 摆杆 + 跨音速锥 + 分离喷流(2026-11 优化) ---- */
+    E('F.running=false;UNI.vessels=[];startFlight();F.running=false;'); // Previous synthetic fixtures must not occupy the single launch pad.
+    A('asteroid: mid-flight registration invalidates same-time allStates cache (launch crash fix)', E('(function(){const t=F.time,s0=allStates(t);registerAsteroid({id:"astT1",name:"test",parent:"sun",a:BODIES.earth.a*1.2,ph:1,R:500,GM:3e5,soi:5e4,color:"#999",gcol:["#888","#333"]});const s1=allStates(t);return !s0.astT1&&!!s1.astT1&&isFinite(s1.astT1.x);})()') === true);
+    A('launch pad: tower height recorded from rocket at launch', E('F.padTowerH>10&&F.padTowerH<=46'), 'towerH=' + E('F.padTowerH||0'));
+    A('launch pad: umbilical arms attached before launch (armSwing=0)', E('(F.armSwing||0)===0'));
+    let padRenderOK = true, padErr = '';
+    try { for (let r = 0; r < 300; r++) E('render();updateHUD();'); } catch (e) { padRenderOK = false; padErr = (e && (e.stack || e.message) || '').split('\n').slice(0, 2).join(' || '); }
+    A('launch pad: render+HUD on pad ×300 throws nothing', padRenderOK, padErr);
+    E('F.throttle=1;');
+    for (let i = 0; i < 60 && E('F.landed'); i++) E('simStep(1/30)');
+    A('ignition: lifts off at full throttle', E('!F.landed'));
+    const ig = JSON.parse(E('JSON.stringify({ig:F.igFlash,steam:F.particles.some(p=>Number.isFinite(p.bx)&&Number.isFinite(p.by)&&Math.hypot(p.bx,p.by)>0),dust:F.particles.some(p=>p.c&&p.c[0]===168&&p.c[1]===158),finite:isFinite(F.pos.x)})'));
+    A('ignition: flash flag + buoyant trench steam + liftoff dust spawned', ig.ig === 1 && ig.steam && ig.dust && ig.finite, JSON.stringify(ig));
+    for (let i = 0; i < 90; i++) E('simStep(1/30)');   // 3 s:摆杆收拢
+    A('liftoff: umbilical arms fully swung away (~1.2 s)', E('(F.armSwing||0)===1'), 'swing=' + E('F.armSwing||0'));
+    E('F.throttle=0;simStep(1/30);');
+    A('cutoff: igFlash reset (re-ignition can flash again)', E('F.igFlash===0'));
+    /* 跨音速蒸气锥:低空 Ma≈1,render 不炸 + HUD 出马赫/动压 */
+    E('(function(){const bs=bodyStateAt("earth",F.time),R=BODIES.earth.R;F.landed=false;F.dead=false;F.pos={x:bs.x+R+4000,y:bs.y};F.vel={x:bs.vx+340,y:bs.vy};F.th=0;F.om=0;})()');
+    let tsOK = true;
+    try { E('render();updateHUD();'); } catch (e) { tsOK = false; }
+    A('transonic: vapor-cone render + HUD throws nothing', tsOK);
+    A('HUD: mach/dyn-pressure readout live', /^[0-9.]+ Ma · [0-9]+ kPa$/.test(E('document.getElementById("machTxt").textContent') || ''), E('document.getElementById("machTxt").textContent'));
+    const ps = JSON.parse(E('JSON.stringify({n:F.particles.length,ring:F.particles.some(p=>p.grow&&p.c&&p.c[0]===255&&p.c[1]>=230),vess:UNI.vessels.length})'));
+    E('doStage()');
+    const ps2 = JSON.parse(E('JSON.stringify({n:F.particles.length,ring:F.particles.some(p=>p.grow&&p.c&&p.c[0]===255&&p.c[1]>=230),vess:UNI.vessels.length,shake:F.shake>0})'));
+    A('staging: separation jet-ring + bolt flash particles spawned', ps2.n > ps.n && ps2.ring, 'particles ' + ps.n + '→' + ps2.n);
+    A('staging: camera thump applied', ps2.shake === true);
+
+    /* ---- 8. 3D 行星球体(球面投影 + 兰伯特光照 + 自转) ---- */
+    A('Canvas planet: sphereView renderer exists', E('typeof sphereView==="function"') === true);
+    if (E('typeof sphereView==="function"')) {
+      const sph = JSON.parse(E('(function(){const cv=sphereView("earth",100,0);const g=cv.getContext("2d");' +
+        'const a=g.getImageData(148,100,1,1).data,b=g.getImageData(52,100,1,1).data;' +
+        'return JSON.stringify({L:a[0]+a[1]+a[2],D:b[0]+b[1]+b[2],w:cv.width});})()'));
+      A('Canvas planet: lit hemisphere brighter than night side (Lambert)', sph.w === 200 && sph.L > sph.D * 1.6, 'L=' + sph.L + ' D=' + sph.D);
+      const sun3 = JSON.parse(E('(function(){const cv=sphereView("sun",60,1);const g=cv.getContext("2d");' +
+        'const c=g.getImageData(60,60,1,1).data,e=g.getImageData(104,60,1,1).data;' +
+        'return JSON.stringify({C:c[0]+c[1]+c[2],E:e[0]+e[1]+e[2]});})()'));
+      A('Canvas planet: sun emissive with limb darkening', sun3.C > sun3.E * 1.05, 'center=' + sun3.C + ' edge=' + sun3.E);
+      A('Canvas planet: cache reuses rendered sphere', E('sphereView("earth",100,0)===sphereView("earth",100,0)') === true);
+      let mapOK = true;
+      try { E('F.mapView=true;render();F.mapView=false;render();'); } catch (e) { mapOK = false; }
+      A('Canvas planet: map view + flight render with spheres throws nothing', mapOK);
+    }
+
+    /* ---- 9. 飞船可见性(拉远标记圈 + 回到飞船按钮) ---- */
+    E('(function(){const bs=bodyStateAt("earth",F.time),R=BODIES.earth.R;F.landed=false;F.dead=false;F.th=0;F.om=0;F.throttle=0;F.camLock=false;F.zoom=0.002;F.running=true;F.warp=1;F.pos={x:bs.x+R+300000,y:bs.y};F.vel={x:bs.vx,y:bs.vy+7800};})();');
+    /* 拉远:箭体 30m*0.002=0.06px → 标记圈必须出现(中心 80x80 区域找蓝色圈像素),按钮也要浮出来 */
+    let visOK = true, visErr = '';
+    try {
+      E('render();updateHUD();');
+      const btn = E('document.getElementById("refocusBtn").style.display');
+      if (btn !== 'block') { visOK = false; visErr = 'refocusBtn not shown (display=' + btn + ')'; }
+      if (visOK) {
+        const hit = E('(function(){const c2=cv,g3=ctx;' +
+          'const W2=c2.width,H3=c2.height,d=g3.getImageData(W2/2-40,H3/2-40,80,80).data;let n=0;' +
+          'for(let i2=0;i2<d.length;i2+=4){if(d[i2+2]>150&&d[i2+2]>d[i2]+30&&d[i2+1]>90&&d[i2+1]<230)n++;}return n;})()');
+        if (!(hit > 20)) { visOK = false; visErr = 'marker ring pixels=' + hit; }
+      }
+      E('document.getElementById("refocusBtn").onclick();');
+      if (E('F.camLock') !== true) { visOK = false; visErr += ' camLock not restored'; }
+      E('(function(){F.zoom=camZoom();render();updateHUD();})();');   /* 回焦后再渲染一次:暗晕路径也走到 */
+    } catch (e) { visOK = false; visErr = e.message; }
+    A('visibility: zoomed-out marker ring + refocus button work', visOK, visErr);
+
+    /* ---- 10. 坏存档飞船不拖死渲染(飞出地球看不见飞船的根治) ---- */
+    E('(function(){const bs=bodyStateAt("earth",F.time),R=BODIES.earth.R,r=R+300000,v=Math.sqrt(BODIES.earth.GM/r);F.landed=false;F.dead=false;F.th=0;F.om=0;F.throttle=0;F.camLock=true;F.running=true;F.pos={x:bs.x+r,y:bs.y};F.vel={x:bs.vx,y:bs.vy+v};})();');
+    /* 坏船:一个零件类型不存在 + 一个正常零件,放在自己飞船旁边 30 m —— 旧存档损坏的典型形态 */
+    E('UNI.vessels.push({parts:[{t:"zzzGone"},{t:"tkS"}],boosters:0,pos:{x:F.pos.x+30,y:F.pos.y},vel:{x:F.vel.x,y:F.vel.y},th:0,om:0,primaryId:"earth",landed:false,name:"坏存档船",vid:99901,time:F.time});');
+    let badOK = true, badErr = '';
+    try {
+      for (let r2 = 0; r2 < 35; r2++) E('render()');      /* 连渲 35 帧:坏船会被隔离 */
+      const q = JSON.parse(E('JSON.stringify({quar:UNI.vessels.some(v=>v.vid===99901&&v.quar)})'));
+      /* 自己的飞船仍然可见:屏幕中心 60x60 里有亮像素(camLock 下箭体居中) */
+      const me = E('(function(){const c2=cv,g3=ctx;' +
+        'const W2=c2.width,H3=c2.height,scale=DPR,d=g3.getImageData(W2/2-30*scale,H3/2-30*scale,60*scale,60*scale).data;let n=0;' +
+        'for(let k=0;k<d.length;k+=4){if(d[k]+d[k+1]+d[k+2]>500)n++;}return n;})()');
+      if (!q.quar) { badOK = false; badErr = 'corrupt vessel not quarantined'; }
+      if (!(me > 50)) { badOK = false; badErr += ' own ship invisible, brightPx=' + me; }
+    } catch (e) { badOK = false; badErr = e.message; }
+    A('robustness: corrupt-save vessel quarantined, own ship still visible', badOK, badErr);
+    /* 兜底剪影:把自己箭体也换成坏零件,渲染必须不炸且画得出白色剪影 */
+    let fbOK = true, fbErr = '';
+    const keepParts = E('JSON.stringify(F.parts)');
+    try {
+      E('F.parts=[{t:"zzzGone2"}];render();');
+      const me2 = E('(function(){const c2=cv,g3=ctx;' +
+        'const W2=c2.width,H3=c2.height,d=g3.getImageData(W2/2-70,H3/2-70,140,140).data;let n=0;' +
+        'for(let k=0;k<d.length;k+=4){if(d[k]+d[k+1]+d[k+2]>500)n++;}return n;})()');
+      if (!(me2 > 120)) { fbOK = false; fbErr = 'fallback glyph missing, brightPx=' + me2; }
+    } catch (e) { fbOK = false; fbErr = ((e && e.stack) || e.message).split('\n').slice(0, 3).join(' || '); }
+    E('F.parts=JSON.parse(' + JSON.stringify(keepParts) + ');');
+    A('robustness: fallback silhouette drawn when own parts corrupt', fbOK, fbErr);
+
+    /* ---- 11. 任务 m7:一子级回收(分离助推器/分级 + 一级返回着陆) ---- */
+    E(`GAME.mode='mission';GAME.mission=MISSIONS.find(m=>m.id==='m7');ship.parts=PRESETS.f9.parts.map(t=>({t:t}));ship.boosters=0;`);
+    E('startFlight();F.running=false;');
+    A('mission m7: launch accepted with Falcon 9 preset (cons ok)', E('MODE==="flight"') === true, 'mission=' + E('GAME.mission&&GAME.mission.id'));
+    E('F.throttle=1;');
+    for (let i = 0; i < 30; i++) E('simStep(1/30)');      // 1 s 上升后分级
+    E('doStage()');
+    const m7a = JSON.parse(E('JSON.stringify({sep:REC.events.some(e=>e.type==="stage"),stages:UNI.vessels.filter(v=>v.stage).length})'));
+    A('mission m7: staging recorded in flight events + stage vessel spawned', m7a.sep === true && m7a.stages >= 1);
+    E('switchVessel(UNI.vessels.length-1);F.running=false;');
+    A('mission m7: switched to the separated first stage', E('F.stage===true&&F.parts.some(p=>p.t==="m1d9")') === true);
+    /* 温柔落地:15 m 高、2 m/s 下降 → 触地约 17 m/s,在带腿限速 25 m/s 以内 */
+    E('(function(){const bs=bodyStateAt("earth",F.time),R=BODIES.earth.R,Hh=stackH(F.parts)/2;F.landed=false;F.dead=false;F.th=0;F.om=0;F.throttle=0;F.warp=1;F.pos={x:bs.x,y:bs.y+R+Hh+15};F.vel={x:bs.vx,y:bs.vy-2};})()');
+    for (let i = 0; i < 200 && !E('F.landed'); i++) E('simStep(1/30)');
+    const m7b = JSON.parse(E('JSON.stringify({land:F.landed,body:F.landBody,dead:F.dead,ms:!!MS.done.m7,ach:!!ACH.stageBack})'));
+    A('mission m7: booster landed on earth → mission complete + achievement unlocked', m7b.land === true && m7b.body === 'earth' && !m7b.dead && m7b.ms === true && m7b.ach === true, JSON.stringify(m7b));
+    E('GAME.mode="sandbox";GAME.mission=null;');
+
+    /* ---- 12. 地图标注(航天中心/昼夜) + 土星五号 ---- */
+    A('sat5: Saturn V preset registered', E('!!PRESETS.sat5&&PRESETS.sat5.parts.length>10') === true, E('PRESETS.sat5.name'));
+    E(`GAME.mode='sandbox';GAME.mission=null;ship.parts=PRESETS.sat5.parts.map(t=>({t:t}));ship.boosters=0;`);
+    E('startFlight();F.running=false;');
+    const s5 = JSON.parse(E('JSON.stringify({ok:MODE==="flight",eng:activeStageStats().hasEng,' +
+      'twr:activeStageStats().thrust/(totalMass()*(BODIES.earth.GM/Math.pow(BODIES.earth.R+stackH(F.parts)/2,2))),' +
+      'dv:Math.round(dvRemaining())})'));
+    A('sat5: lifts off (TWR>1.15), engines live, staged Δv sane', s5.ok && s5.eng && s5.twr > 1.15 && s5.dv > 700,
+      'twr=' + (s5.twr && s5.twr.toFixed(2)) + ' dv=' + s5.dv + ' m/s');
+    E('F.throttle=1;');
+    for (let i = 0; i < 240; i++) E('simStep(1/30)');
+    const s5alt = E('Math.hypot(F.pos.x-bodyStateAt("earth",F.time).x,F.pos.y-bodyStateAt("earth",F.time).y)-BODIES.earth.R');
+    A('sat5: ascends at full throttle (8 s, slow heavy lifter)', E('!F.landed') === true && s5alt > 60, 'alt=' + (s5alt | 0) + 'm');
+    let mapOK = true, mapErr = '';
+    try { E('F.mapView=true;render();F.mapView=false;render();'); } catch (e) { mapOK = false; mapErr = ((e && e.stack) || e.message).split('\n').slice(0, 2).join(' || '); }
+    A('map: launch-center marker + small-body day/night overlay render throws nothing', mapOK, mapErr);
+
+    /* ---- 收尾 ---- */
+    A('no runtime errors during whole run', ERRS.length === 0, ERRS.slice(0, 3).join(' | '));
+    T(FAILS === 0 ? '##RESULT## ALL PASS' : '##RESULT## ' + FAILS + ' FAILURES');
+  } catch (e) {
+    T('HARNESS-EXCEPTION ' + (e && e.message));
+    T('STACK ' + ((e && e.stack) || '').split('\n').slice(0, 5).join(' || '));
+    T('##RESULT## EXCEPTION');
+  } finally {
+    try { E('F.running=false'); } catch (_) {}
+    for (const k of Object.keys(localStorage)) if (/^(sfs|ss_)/.test(k)) localStorage.removeItem(k);
+    for (const [k,v] of Object.entries(saveSnapshot)) localStorage.setItem(k,v);
+  }
+}
+/* 看门狗:60 s(虚拟时间)还没出结果就报未完成 */
+setTimeout(() => { if (FAILS >= 0 && !document.getElementById('log').textContent.includes('##RESULT##')) T('##RESULT## TIMEOUT-INCOMPLETE'); }, 60000);
+</script>
+</body>
+</html>

@@ -1,0 +1,31 @@
+name: Publish mobile download
+on:
+  push:
+    tags: ['v*']
+permissions:
+  contents: write
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm test
+      - run: npm run package:mobile
+      - run: npm run check
+      - name: Package offline mobile game
+        run: |
+          cp LICENSE SF空间站1102/LICENSE
+          zip -r SF空间站1102.zip SF空间站1102
+          sha256sum SF空间站1102.zip > SHA256SUMS.txt
+      - name: Create or update release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ github.ref_name }}
+        run: |
+          if ! gh release view "$RELEASE_TAG" >/dev/null 2>&1; then
+            gh release create "$RELEASE_TAG" --title "SF空间站1102 $RELEASE_TAG" --generate-notes
+          fi
+          gh release upload "$RELEASE_TAG" SF空间站1102.zip SHA256SUMS.txt --clobber
