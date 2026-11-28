@@ -9,7 +9,7 @@ const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; cha
 function detectProjectRoot() {
   const candidate = path.resolve(__dirname, '../..');
   try {
-    if (JSON.parse(fs.readFileSync(path.join(candidate, 'package.json'), 'utf8')).name === 'cch-yjq-sfs-2d') return candidate;
+    if (['sf-space-station-1102','cch-yjq-sfs-2d'].includes(JSON.parse(fs.readFileSync(path.join(candidate, 'package.json'), 'utf8')).name)) return candidate;
   } catch (_) {}
   return null;
 }
